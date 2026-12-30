@@ -1,0 +1,454 @@
+{
+  "nodeDefs": {
+    "QG_DLSS5Settings": {
+      "display_name": "QG DLSS5 Settings",
+      "description": "DLSS 5 neural rendering parameters: upscaling, style, intensity, presets, auto skin mask and motion vectors.",
+      "inputs": {
+        "upscaling_mode": {
+          "name": "Upscaling Mode",
+          "tooltip": "Upscaling factor. 1x (DLAA) renders neural details at native resolution; other factors upscale while rendering."
+        },
+        "nr_preset": {
+          "name": "Neural Render Preset",
+          "tooltip": "Internal neural rendering preset. All values produce identical output on the current runtime."
+        },
+        "nr_style": {
+          "name": "Neural Render Style",
+          "tooltip": "Style: Natural stays closer to the source; Cinematic has stronger contrast and tonal range."
+        },
+        "nr_intensity": {
+          "name": "Neural Render Intensity",
+          "tooltip": "Overall neural rendering strength. Above 1.0 adds no detail on the current runtime; below 1.0 blends back the original; default 0.75 preserves some skin tone."
+        },
+        "local_tone_strength": {
+          "name": "Local Tone Strength",
+          "tooltip": "Local tone mapping strength."
+        },
+        "local_structure_strength": {
+          "name": "Local Structure Strength",
+          "tooltip": "Local detail and structure reconstruction strength; higher keeps more texture, 2.0 favors realistic faces."
+        },
+        "skin_structure_strength": {
+          "name": "Skin Structure Strength",
+          "tooltip": "Skin and pore reconstruction strength; requires auto skin mask. -1 lets the model decide."
+        },
+        "automatic_mask": {
+          "name": "Auto Skin Mask",
+          "tooltip": "Let the model detect portrait skin regions; also required for skin structure strength."
+        },
+        "dlss_model_preset": {
+          "name": "DLSS Model Preset",
+          "tooltip": "Model preset. Default, J and K are the softest; L and M rebuild more skin and hair texture. Revert to Default if the app preview mismatch warning appears."
+        },
+        "motion": {
+          "name": "Motion Vectors",
+          "tooltip": "Temporal motion vectors: auto skips optical flow for single images and enables it for sequences; flow forces estimation; off suits stationary cameras."
+        },
+        "scene_change_threshold": {
+          "name": "Scene Change Threshold",
+          "tooltip": "Reset temporal history when mean frame-to-frame brightness change exceeds this value."
+        },
+        "warmup_frames": {
+          "name": "Warmup Frames",
+          "tooltip": "Extra worker pre-render frames before output stabilizes."
+        },
+        "runtime_dir": {
+          "name": "DLSS 5 Runtime Dir",
+          "tooltip": "Optional DLSS 5 runtime directory (containing nvngx.dll). Leave blank to auto-detect env vars, config.json and ComfyUI models folders."
+        }
+      },
+      "outputs": {
+        "0": {
+          "name": "Settings"
+        }
+      }
+    },
+    "QG_DLSS5EnhanceImages": {
+      "display_name": "QG DLSS5 Enhance Images",
+      "description": "Neural rendering enhancement for image batches using local DLSS 5 runtime.",
+      "inputs": {
+        "images": {
+          "name": "Images",
+          "tooltip": "IMAGE batch in playback order."
+        },
+        "settings": {
+          "name": "Settings",
+          "tooltip": "Connect a QG DLSS5 Settings node."
+        },
+        "verify_neural_rendering": {
+          "name": "Verify Neural Rendering",
+          "tooltip": "Check the ReShade log for signed feature 18 execution evidence after rendering; fails if missing to avoid silent fallback."
+        },
+        "release_vram": {
+          "name": "Release VRAM Before Render",
+          "tooltip": "Unload cached ComfyUI models and clear VRAM cache before rendering to reduce OOM risk."
+        }
+      },
+      "outputs": {
+        "0": {
+          "name": "Enhanced Images"
+        }
+      }
+    },
+    "QG_DLSS5EnhanceVideo": {
+      "display_name": "QG DLSS5 Enhance Video",
+      "description": "Streaming neural rendering enhancement for VIDEO or IMAGE sequences, encoded to H.264 with optional audio.",
+      "inputs": {
+        "images": {
+          "name": "Images",
+          "tooltip": "IMAGE batch in playback order."
+        },
+        "video": {
+          "name": "Video",
+          "tooltip": "Optional ComfyUI VIDEO (alternative to images): decoded frame-by-frame through an ffmpeg pipe, so peak memory is independent of duration; uses source FPS and audio when available."
+        },
+        "settings": {
+          "name": "Settings",
+          "tooltip": "Connect a QG DLSS5 Settings node."
+        },
+        "fps": {
+          "name": "Fallback FPS",
+          "tooltip": "Fallback FPS (only used with images input; video inputs use their source FPS)."
+        },
+        "frame_count": {
+          "name": "Frame Count",
+          "tooltip": "0 = process all frames; > 0 = process only the first N frames."
+        },
+        "audio": {
+          "name": "Audio",
+          "tooltip": "Optional audio encoded as AAC and trimmed to video duration; overrides audio embedded in the video input."
+        },
+        "output_prefix": {
+          "name": "Output Prefix",
+          "tooltip": "Output filename prefix relative to ComfyUI's output directory (no extension)."
+        },
+        "encoder": {
+          "name": "Video Encoder",
+          "tooltip": "H.264 encoder. auto tests NVENC first and falls back to libx264."
+        },
+        "crf": {
+          "name": "Quality (CRF/QP)",
+          "tooltip": "Quality parameter: lower means higher quality and larger files; QP for NVENC, CRF for libx264."
+        },
+        "verify_neural_rendering": {
+          "name": "Verify Neural Rendering",
+          "tooltip": "Check the ReShade log for signed feature 18 execution evidence after rendering; fails if missing to avoid silent fallback."
+        },
+        "release_vram": {
+          "name": "Release VRAM Before Render",
+          "tooltip": "Unload cached ComfyUI models and clear VRAM cache before rendering to reduce OOM risk."
+        }
+      },
+      "outputs": {
+        "0": {
+          "name": "Output Video",
+          "tooltip": "Encoded video file; connect to Save Video or downstream nodes."
+        },
+        "1": {
+          "name": "Status Summary",
+          "tooltip": "Summary (frame count, FPS, encoder, output path)."
+        }
+      }
+    },
+    "QG_DLSS5InterpolateFrames": {
+      "display_name": "QG DLSS5 Optical Flow Interpolation",
+      "description": "2x frame interpolation with OpenCV DIS dense optical flow and scene-change handling.",
+      "inputs": {
+        "images": {
+          "name": "Images",
+          "tooltip": "IMAGE batch in playback order."
+        },
+        "video": {
+          "name": "Video",
+          "tooltip": "Optional ComfyUI VIDEO (alternative to images): decoded frame-by-frame through an ffmpeg pipe, so peak memory is independent of duration; uses source FPS and audio when available."
+        },
+        "fps": {
+          "name": "Fallback FPS",
+          "tooltip": "Input FPS (only used with images input; video inputs use source FPS). Output is encoded at 2x FPS to preserve duration."
+        },
+        "scene_change_threshold": {
+          "name": "Scene Change Threshold",
+          "tooltip": "Mean brightness difference above this value marks a scene change: repeat the previous frame instead of interpolating. 0 always cuts, 1 never cuts."
+        },
+        "flow_width": {
+          "name": "Flow Width",
+          "tooltip": "Maximum optical flow computation width: larger is more accurate but slower."
+        },
+        "frame_count": {
+          "name": "Frame Count",
+          "tooltip": "0 = process all frames; > 0 = process only the first N frames."
+        },
+        "audio": {
+          "name": "Audio",
+          "tooltip": "Optional audio encoded as AAC and trimmed to video duration; overrides audio embedded in the video input."
+        },
+        "output_prefix": {
+          "name": "Output Prefix",
+          "tooltip": "Output filename prefix relative to ComfyUI's output directory (no extension)."
+        },
+        "encoder": {
+          "name": "Video Encoder",
+          "tooltip": "H.264 encoder. auto tests NVENC first and falls back to libx264."
+        },
+        "crf": {
+          "name": "Quality (CRF/QP)",
+          "tooltip": "Quality parameter: lower means higher quality and larger files; QP for NVENC, CRF for libx264."
+        }
+      },
+      "outputs": {
+        "0": {
+          "name": "Output Video",
+          "tooltip": "Interpolated video file (2x frame rate)."
+        },
+        "1": {
+          "name": "Status Summary",
+          "tooltip": "Summary (input -> output frame count, FPS, scene cuts, encoder)."
+        }
+      }
+    },
+    "QG_DLSS5DLSSGInterpolate": {
+      "display_name": "QG DLSS5 DLSSG Frame Generation",
+      "description": "NVIDIA DLSS Frame Generation (Feature 11), 2x~6x via a streaming ffmpeg pipeline.",
+      "inputs": {
+        "images": {
+          "name": "Images",
+          "tooltip": "IMAGE batch in playback order."
+        },
+        "video": {
+          "name": "Video",
+          "tooltip": "Optional ComfyUI VIDEO (alternative to images): decoded frame-by-frame through an ffmpeg pipe, so peak memory is independent of duration; uses source FPS and audio when available."
+        },
+        "video_info": {
+          "name": "Video Info",
+          "tooltip": "Optional VHS_VIDEOINFO (from VideoHelperSuite Load Video) used to read source FPS when output_fps is 0."
+        },
+        "multi_frame": {
+          "name": "Frame Multiplier",
+          "tooltip": "Frame multiplier: 2x generates one frame per pair; 3x~6x enables NVIDIA DLSSG multi-frame generation (requires RTX 50 series and DLSSG.MultiFrameCountMax >= 2~5). Output FPS = source FPS x multiplier, capped at 240."
+        },
+        "output_fps": {
+          "name": "Source FPS",
+          "tooltip": "0 = auto: prefer VIDEO input FPS, then video_info, then fps; > 0 sets source FPS manually. Output FPS = source FPS x multiplier."
+        },
+        "fps": {
+          "name": "Fallback FPS",
+          "tooltip": "Fallback source FPS when output_fps is 0, no video is connected and video_info has no FPS."
+        },
+        "guidance": {
+          "name": "Guidance",
+          "tooltip": "External guidance: off lets the model estimate motion; flow estimates current-to-previous motion vectors; depth feeds depth_images; flow_depth uses both. Requires a guidance-capable bridge DLL."
+        },
+        "depth_images": {
+          "name": "Depth Maps",
+          "tooltip": "Optional depth IMAGE (required when guidance includes depth): normalized inverse depth, brighter = closer; scaled automatically if dimensions differ."
+        },
+        "audio": {
+          "name": "Audio",
+          "tooltip": "Optional audio encoded as AAC and trimmed to video duration; overrides audio embedded in the video input."
+        },
+        "output_prefix": {
+          "name": "Output Prefix",
+          "tooltip": "Output filename prefix relative to ComfyUI's output directory (no extension)."
+        },
+        "scene_change_threshold": {
+          "name": "Scene Change Threshold",
+          "tooltip": "Mean brightness difference above this value resets DLSSG history and repeats the previous frame. 0 always cuts, 1 never cuts."
+        },
+        "frame_count": {
+          "name": "Frame Count",
+          "tooltip": "0 = process all frames; > 0 = process only the first N frames."
+        },
+        "flow_width": {
+          "name": "Flow Width",
+          "tooltip": "Maximum optical flow computation width: larger is more accurate but slower."
+        },
+        "flow_backend": {
+          "name": "Flow Backend",
+          "tooltip": "Optical flow backend: auto prefers NVIDIA NVOFA and falls back to OpenCV DIS; nvof uses NVOFA only; dis uses CPU DIS only."
+        },
+        "flow_perf": {
+          "name": "Flow Performance",
+          "tooltip": "NVOFA hardware flow performance tier: balanced (default), quality (slower, more accurate), fast (faster). Ignored when flow guidance is off or DIS is used."
+        },
+        "temporal_hints": {
+          "name": "Temporal Flow Hints",
+          "tooltip": "Use previous-frame optical flow as a temporal hint for NVOFA; rebuilds the session on scene changes. Off by default; ignored on DIS fallback."
+        },
+        "depth_invert": {
+          "name": "Invert Depth",
+          "tooltip": "Only when guidance includes depth: off means brighter is closer (default, Depth Anything convention); on inverts the map."
+        },
+        "encoder": {
+          "name": "Video Encoder",
+          "tooltip": "H.264 encoder. auto tests NVENC first and falls back to libx264."
+        },
+        "crf": {
+          "name": "Quality (CRF/QP)",
+          "tooltip": "Quality parameter: lower means higher quality and larger files; QP for NVENC, CRF for libx264."
+        },
+        "dlssg_runtime_dir": {
+          "name": "DLSSG Runtime Dir",
+          "tooltip": "Optional directory containing nvngx_dlssg.dll (ASCII-only path). Auto-detected if blank."
+        }
+      },
+      "outputs": {
+        "0": {
+          "name": "Output Video",
+          "tooltip": "DLSSG-interpolated video file (2x~6x frame rate)."
+        },
+        "1": {
+          "name": "Status Summary",
+          "tooltip": "Summary (input -> output frame count, FPS, scene cuts, encoder)."
+        }
+      }
+    },
+    "QG_DLSS5NativeSR": {
+      "display_name": "QG DLSS5 Native SR (DLSS Super Resolution)",
+      "description": "NVIDIA DLSS Super Resolution (Feature 1) for image batches at 2x or 4x.",
+      "inputs": {
+        "images": {
+          "name": "Images",
+          "tooltip": "IMAGE batch in playback order."
+        },
+        "scale": {
+          "name": "Upscale Factor",
+          "tooltip": "Upscale factor: 2x or 4x; output dimensions = source dimensions x factor."
+        },
+        "guidance": {
+          "name": "Guidance",
+          "tooltip": "External guidance: off lets the model estimate motion; flow estimates current-to-previous motion vectors; depth feeds depth_images; flow_depth uses both. Off uses constant depth 0.5 and zero motion; flow requires temporal mode."
+        },
+        "depth_images": {
+          "name": "Depth Maps",
+          "tooltip": "Optional depth IMAGE (required when guidance includes depth): normalized inverse depth, brighter = closer; scaled automatically if dimensions differ."
+        },
+        "temporal": {
+          "name": "Temporal Mode",
+          "tooltip": "Off (default): upscale each frame independently. On: keep DLSS temporal history for consecutive video frames (also required for optical flow guidance)."
+        },
+        "flow_width": {
+          "name": "Flow Width",
+          "tooltip": "Maximum optical flow computation width: larger is more accurate but slower."
+        },
+        "flow_backend": {
+          "name": "Flow Backend",
+          "tooltip": "Optical flow backend: auto prefers NVIDIA NVOFA and falls back to OpenCV DIS; nvof uses NVOFA only; dis uses CPU DIS only."
+        },
+        "flow_perf": {
+          "name": "Flow Performance",
+          "tooltip": "NVOFA hardware flow performance tier: balanced (default), quality (slower, more accurate), fast (faster). Ignored when flow guidance is off or DIS is used."
+        },
+        "temporal_hints": {
+          "name": "Temporal Flow Hints",
+          "tooltip": "Use previous-frame optical flow as a temporal hint for NVOFA; rebuilds the session on scene changes. Off by default; ignored on DIS fallback."
+        },
+        "depth_invert": {
+          "name": "Invert Depth",
+          "tooltip": "Only when guidance includes depth: off means brighter is closer (default, Depth Anything convention); on inverts the map."
+        },
+        "sr_runtime_dir": {
+          "name": "DLSS SR Runtime Dir",
+          "tooltip": "Optional directory containing nvngx_dlss.dll (ASCII-only path). Auto-detected if blank."
+        }
+      },
+      "outputs": {
+        "0": {
+          "name": "Enhanced Images",
+          "tooltip": "Upscaled IMAGE batch (3-channel, 0..1 float)."
+        },
+        "1": {
+          "name": "Status Summary",
+          "tooltip": "Summary (frame count, before/after size, temporal mode, preset, guidance)."
+        }
+      }
+    },
+    "QG_DLSS5VideoSR": {
+      "display_name": "QG DLSS5 Video SR (DLSS Super Resolution)",
+      "description": "Streaming NVIDIA DLSS Super Resolution for VIDEO or IMAGE sequences at 2x or 4x.",
+      "inputs": {
+        "images": {
+          "name": "Images",
+          "tooltip": "IMAGE batch in playback order."
+        },
+        "video": {
+          "name": "Video",
+          "tooltip": "Optional ComfyUI VIDEO (alternative to images): decoded frame-by-frame through an ffmpeg pipe, so peak memory is independent of duration; uses source FPS and audio when available."
+        },
+        "scale": {
+          "name": "Upscale Factor",
+          "tooltip": "Upscale factor: 2x or 4x; output dimensions = source dimensions x factor."
+        },
+        "fps": {
+          "name": "Fallback FPS",
+          "tooltip": "Fallback FPS (only used with images input; video inputs use their source FPS)."
+        },
+        "frame_count": {
+          "name": "Frame Count",
+          "tooltip": "0 = process all frames; > 0 = process only the first N frames."
+        },
+        "guidance": {
+          "name": "Guidance",
+          "tooltip": "External guidance: off lets the model estimate motion; flow estimates current-to-previous motion vectors; depth feeds depth_images; flow_depth uses both. Off uses constant depth 0.5 and zero motion; flow requires temporal mode."
+        },
+        "depth_images": {
+          "name": "Depth Maps",
+          "tooltip": "Optional depth IMAGE (required when guidance includes depth): normalized inverse depth, brighter = closer; scaled automatically if dimensions differ."
+        },
+        "audio": {
+          "name": "Audio",
+          "tooltip": "Optional audio encoded as AAC and trimmed to video duration; overrides audio embedded in the video input."
+        },
+        "output_prefix": {
+          "name": "Output Prefix",
+          "tooltip": "Output filename prefix relative to ComfyUI's output directory (no extension)."
+        },
+        "temporal": {
+          "name": "Temporal Mode",
+          "tooltip": "On (default): keep DLSS temporal history for consecutive video frames (also required for optical flow guidance). Off: upscale each frame independently."
+        },
+        "flow_width": {
+          "name": "Flow Width",
+          "tooltip": "Maximum optical flow computation width: larger is more accurate but slower."
+        },
+        "flow_backend": {
+          "name": "Flow Backend",
+          "tooltip": "Optical flow backend: auto prefers NVIDIA NVOFA and falls back to OpenCV DIS; nvof uses NVOFA only; dis uses CPU DIS only."
+        },
+        "flow_perf": {
+          "name": "Flow Performance",
+          "tooltip": "NVOFA hardware flow performance tier: balanced (default), quality (slower, more accurate), fast (faster). Ignored when flow guidance is off or DIS is used."
+        },
+        "temporal_hints": {
+          "name": "Temporal Flow Hints",
+          "tooltip": "Use previous-frame optical flow as a temporal hint for NVOFA; rebuilds the session on scene changes. Off by default; ignored on DIS fallback."
+        },
+        "depth_invert": {
+          "name": "Invert Depth",
+          "tooltip": "Only when guidance includes depth: off means brighter is closer (default, Depth Anything convention); on inverts the map."
+        },
+        "encoder": {
+          "name": "Video Encoder",
+          "tooltip": "H.264 encoder. auto tests NVENC first and falls back to libx264."
+        },
+        "crf": {
+          "name": "Quality (CRF/QP)",
+          "tooltip": "Quality parameter: lower means higher quality and larger files; QP for NVENC, CRF for libx264."
+        },
+        "sr_runtime_dir": {
+          "name": "DLSS SR Runtime Dir",
+          "tooltip": "Optional directory containing nvngx_dlss.dll (ASCII-only path). Auto-detected if blank."
+        }
+      },
+      "outputs": {
+        "0": {
+          "name": "Output Video",
+          "tooltip": "DLSS SR upscaled video file (2x/4x resolution, unchanged FPS)."
+        },
+        "1": {
+          "name": "Status Summary",
+          "tooltip": "Summary (frame count, before/after size, FPS, temporal mode, preset, guidance, encoder)."
+        }
+      }
+    }
+  }
+}

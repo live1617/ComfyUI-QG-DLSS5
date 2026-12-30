@@ -1,0 +1,6 @@
+__pycache__/
+*.pyc
+*.pyo
+config.json
+tests/smoke_out*/
+*.pre_v*

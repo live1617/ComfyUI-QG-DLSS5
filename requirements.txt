@@ -1,0 +1,2 @@
+numpy
+# OpenCV（cv2）用于缩放补边、alpha 与光流；ComfyUI 便携版通常已自带，此处不强制安装以免覆盖 opencv-contrib-python

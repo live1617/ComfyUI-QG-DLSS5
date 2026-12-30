@@ -1,0 +1,454 @@
+{
+  "nodeDefs": {
+    "QG_DLSS5Settings": {
+      "display_name": "QG DLSS5 设置",
+      "inputs": {
+        "upscaling_mode": {
+          "name": "放大模式",
+          "tooltip": "放大倍率。1x（DLAA）只在原分辨率做神经渲染；其余倍率在渲染的同时放大输出。"
+        },
+        "nr_preset": {
+          "name": "神经渲染预设",
+          "tooltip": "神经渲染内部预设。当前运行时版本下各值实测输出一致。"
+        },
+        "nr_style": {
+          "name": "神经渲染风格",
+          "tooltip": "风格：Natural 更贴近原图，Cinematic 对比度与明暗更强。"
+        },
+        "nr_intensity": {
+          "name": "神经渲染强度",
+          "tooltip": "神经渲染总强度。当前运行时实测大于 1.0 不再增强，小于 1.0 会按比例回混原图；默认 0.75 保留部分原图肤色。"
+        },
+        "local_tone_strength": {
+          "name": "局部色调强度",
+          "tooltip": "局部色调映射强度。"
+        },
+        "local_structure_strength": {
+          "name": "局部结构强度",
+          "tooltip": "局部细节与结构重建强度；越大保留的纹理越多，2.0 更偏写实人脸。"
+        },
+        "skin_structure_strength": {
+          "name": "皮肤结构强度",
+          "tooltip": "皮肤与毛孔重建强度，只有开启 automatic_mask 才生效；-1 交给模型自行决定。"
+        },
+        "automatic_mask": {
+          "name": "自动人像蒙版",
+          "tooltip": "让模型自动识别人像皮肤区域；也是皮肤强度生效的前提。"
+        },
+        "dlss_model_preset": {
+          "name": "DLSS 模型预设",
+          "tooltip": "模型预设。Default、J、K 最柔和；L、M 明显重建更多皮肤与头发纹理。若报错提示实际应用预览不同，请改回 Default。"
+        },
+        "motion": {
+          "name": "运动矢量模式",
+          "tooltip": "时序运动矢量：自动在单张图时跳过光流、多帧时启用；光流强制估计；关闭只适用于连续画面或静态机位。"
+        },
+        "scene_change_threshold": {
+          "name": "场景切换阈值",
+          "tooltip": "相邻帧平均亮度变化超过该值时重置时序历史。"
+        },
+        "warmup_frames": {
+          "name": "预热帧数",
+          "tooltip": "输出稳定前额外让 worker 预渲染的帧数。"
+        },
+        "runtime_dir": {
+          "name": "DLSS 5 运行库目录",
+          "tooltip": "可选。DLSS 5 运行时目录（包含 nvngx.dll 的文件夹，也可填 应用根目录或 ComfyUI models 目录）。留空则依次尝试环境变量 QG_DLSS5_RUNTIME_DIR / DLSS5_RUNTIME_DIR、config.json、ComfyUI models 目录（内置与外部挂载）下的 DLSS5、插件自带 runtime 与常见安装位置。"
+        }
+      },
+      "outputs": {
+        "0": {
+          "name": "设置"
+        }
+      },
+      "description": "DLSS 5 神经渲染参数面板：放大倍率、神经渲染风格与强度、模型预设、自动皮肤遮罩、运动估计等。输出设置对象，同时接到 QG DLSS5 图像增强节点。"
+    },
+    "QG_DLSS5EnhanceImages": {
+      "display_name": "QG DLSS5 图像增强",
+      "inputs": {
+        "images": {
+          "name": "图像序列",
+          "tooltip": "待增强的图像批次；按播放顺序传入时可用时序累积。"
+        },
+        "settings": {
+          "name": "设置",
+          "tooltip": "连接一个 QG DLSS5 设置节点。"
+        },
+        "verify_neural_rendering": {
+          "name": "校验神经渲染",
+          "tooltip": "渲染结束后检查 ReShade 日志里是否有签名 feature 18 的执行证据，没有则报错，避免悄悄退回普通放大。"
+        },
+        "release_vram": {
+          "name": "渲染前释放显存",
+          "tooltip": "渲染前卸载 ComfyUI 已缓存的模型并清理显存缓存，降低显存不足风险；如果画布上后续节点还要复用同一批模型，可按需关闭。"
+        }
+      },
+      "outputs": {
+        "0": {
+          "name": "输出图像"
+        }
+      },
+      "description": "把每张图送进原生 DLSS 5 神经渲染（NGX feature 18）再取回。批次顺序即时序顺序：需要时序累积时按播放顺序传入视频帧；单张图会自动跳过光流。4 通道输入会保留原始 alpha。"
+    },
+    "QG_DLSS5EnhanceVideo": {
+      "display_name": "QG DLSS5 视频增强",
+      "inputs": {
+        "images": {
+          "name": "图像序列",
+          "tooltip": "按播放顺序排列的 IMAGE 帧序列（与 video 二选一）。"
+        },
+        "video": {
+          "name": "视频",
+          "tooltip": "可选 ComfyUI VIDEO（与 images 二选一）：用 ffmpeg 管道流式逐帧解码，内存峰值与片长无关；自动采用视频源帧率；未连接 audio 时自动混入视频自带音轨。"
+        },
+        "settings": {
+          "name": "设置",
+          "tooltip": "连接一个 QG DLSS5 设置节点。"
+        },
+        "fps": {
+          "name": "兜底帧率",
+          "tooltip": "输出视频帧率（仅 images 输入时生效；连接 video 时自动采用视频源帧率）。接「获取视频组件」的 fps 输出可保持源帧率。"
+        },
+        "frame_count": {
+          "name": "处理帧数",
+          "tooltip": "0 = 使用全部输入帧；大于 0 时只处理前 N 帧。"
+        },
+        "audio": {
+          "name": "音频",
+          "tooltip": "可选音频：编码为 AAC（192k）混入输出视频，并裁剪到视频时长。连接 audio 时优先于 video 自带音轨。"
+        },
+        "output_prefix": {
+          "name": "输出文件前缀",
+          "tooltip": "输出文件前缀（相对 ComfyUI 的 output 目录，不含扩展名）。"
+        },
+        "encoder": {
+          "name": "视频编码器",
+          "tooltip": "H.264 编码器。「自动」先真实试编码一次 NVENC，成功才用 h264_nvenc，否则回退 libx264。"
+        },
+        "crf": {
+          "name": "画质系数（CRF/QP）",
+          "tooltip": "质量参数：越小画质越高、文件越大；NVENC 下作为 QP，libx264 下作为 CRF。"
+        },
+        "verify_neural_rendering": {
+          "name": "校验神经渲染",
+          "tooltip": "渲染后检查 ReShade 日志里的 feature 18 执行证据，缺失时报错并删除半成品，避免悄悄退回普通放大。"
+        },
+        "release_vram": {
+          "name": "渲染前释放显存",
+          "tooltip": "渲染前卸载 ComfyUI 已缓存的模型并清理显存缓存。"
+        }
+      },
+      "outputs": {
+        "0": {
+          "name": "输出视频",
+          "tooltip": "编码好的视频文件，可接保存视频或继续处理。"
+        },
+        "1": {
+          "name": "处理摘要",
+          "tooltip": "处理摘要（帧数、帧率、编码器、输出路径）。"
+        }
+      },
+      "description": "把 IMAGE 帧序列逐帧送进原生 DLSS 5 神经渲染，经 ffmpeg 编码为 H.264 视频（自动模式优先 NVENC，实测不可用则回退 libx264），可选把音频编码为 AAC 混入。适合接「加载视频 → 获取视频组件」得到的帧、fps 与音频。也可直接连接 ComfyUI「VIDEO」输入（images 与 video 二选一）：按 ffmpeg 管道流式逐帧解码、处理、编码，内存峰值与视频长度无关；自动采用视频源帧率；未连接 audio 时自动混入视频自带音轨。"
+    },
+    "QG_DLSS5InterpolateFrames": {
+      "display_name": "QG DLSS5 光流插帧",
+      "inputs": {
+        "images": {
+          "name": "图像序列",
+          "tooltip": "原始 IMAGE 帧序列（与 video 二选一），至少 2 帧。"
+        },
+        "video": {
+          "name": "视频",
+          "tooltip": "可选 ComfyUI VIDEO（与 images 二选一）：用 ffmpeg 管道流式逐帧解码，内存峰值与片长无关；自动采用视频源帧率；未连接 audio 时自动混入视频自带音轨。"
+        },
+        "fps": {
+          "name": "兜底帧率",
+          "tooltip": "输入帧率（仅 images 输入时生效；连接 video 时自动采用视频源帧率）；输出视频以 2 倍帧率编码，保持播放时长不变。"
+        },
+        "scene_change_threshold": {
+          "name": "场景切换阈值",
+          "tooltip": "相邻帧平均亮度差超过该值视为场景切换：不合成中间帧而重复前帧，避免跨场景鬼影。0 始终视为切换，1 永不视为切换。"
+        },
+        "flow_width": {
+          "name": "光流计算宽度",
+          "tooltip": "光流计算的最大宽度：越大越准也越慢。"
+        },
+        "frame_count": {
+          "name": "处理帧数",
+          "tooltip": "0 = 使用全部输入帧；大于 0 时只处理前 N 帧（至少 2 帧）。"
+        },
+        "audio": {
+          "name": "音频",
+          "tooltip": "可选音频：编码为 AAC 混入输出视频。连接 audio 时优先于 video 自带音轨。"
+        },
+        "output_prefix": {
+          "name": "输出文件前缀",
+          "tooltip": "输出文件前缀（相对 ComfyUI 的 output 目录，不含扩展名）。"
+        },
+        "encoder": {
+          "name": "视频编码器",
+          "tooltip": "H.264 编码器；自动模式优先 NVENC，失败回退 libx264。"
+        },
+        "crf": {
+          "name": "画质系数（CRF/QP）",
+          "tooltip": "质量参数：越小画质越高、文件越大。"
+        }
+      },
+      "outputs": {
+        "0": {
+          "name": "输出视频",
+          "tooltip": "插帧后的视频文件（2 倍帧率）。"
+        },
+        "1": {
+          "name": "处理摘要",
+          "tooltip": "处理摘要（输入帧数 → 输出帧数、帧率、场景切换数、编码器）。"
+        }
+      },
+      "description": "把 IMAGE 帧序列按 2 倍补帧：用 OpenCV DIS 双向稠密光流在每对相邻帧之间合成 1 帧，场景切换处改为重复前帧以避免鬼影，最后经 ffmpeg 编码为 2 倍帧率的 H.264 视频，可选混入音频保持播放时长。也可直接连接 ComfyUI「VIDEO」输入（images 与 video 二选一）：流式逐帧解码、插帧、编码，内存峰值与片长无关，自动采用视频源帧率，未连接 audio 时自动混入视频自带音轨。注意：这是独立光流插帧，不是 NVIDIA DLSSG；需要原生 DLSSG 帧生成时请用「QG DLSS5 DLSSG 插帧」节点。"
+    },
+    "QG_DLSS5DLSSGInterpolate": {
+      "display_name": "QG DLSS5 DLSSG 插帧",
+      "inputs": {
+        "images": {
+          "name": "图像序列",
+          "tooltip": "按播放顺序排列的原始 IMAGE 帧序列（与 video 二选一），至少 2 帧。"
+        },
+        "video": {
+          "name": "视频",
+          "tooltip": "可选 ComfyUI VIDEO（与 images 二选一）：用 ffmpeg 管道流式逐帧解码，内存峰值与片长无关；自动采用视频源帧率（优先于 video_info）；未连接 audio 时自动混入视频自带音轨。"
+        },
+        "video_info": {
+          "name": "视频信息",
+          "tooltip": "可选 VHS_VIDEOINFO（VideoHelperSuite「加载视频」节点的输出）：output_fps 为 0 时从中读取源帧率（loaded_fps / fps / source_fps / frame_rate）。"
+        },
+        "multi_frame": {
+          "name": "生成倍率",
+          "tooltip": "生成倍率：2x 每两帧生成 1 帧；3x~6x 启用 NVIDIA DLSSG 多帧生成，每两帧分别生成 2~5 帧（需要 RTX 50 系显卡与较新驱动，DLSSG.MultiFrameCountMax ≥ 2~5；实际能力不足时会给出中文报错）。输出帧率 = 源帧率 × 倍率，上限 240 fps，播放时长不变。"
+        },
+        "output_fps": {
+          "name": "源帧率",
+          "tooltip": "0 = 自动：优先取 VIDEO 输入自带帧率，其次从 video_info 读取（读不到时用 fps 参数）；大于 0 时手动指定源帧率。此值是源帧率，实际输出帧率为它乘以 multi_frame。"
+        },
+        "fps": {
+          "name": "兜底帧率",
+          "tooltip": "源帧率兜底值：仅当 output_fps 为 0、未连接 video 且未能从 video_info 读到帧率时使用。输出视频以源帧率乘以 multi_frame 编码，保持播放时长不变。"
+        },
+        "guidance": {
+          "name": "插帧引导",
+          "tooltip": "外部引导：关闭 = DLSSG 自行估计运动；光流 = 估计当前帧→上一帧的运动矢量（默认优先硬件 NVOFA，不可用时回退 OpenCV DIS，可用 flow_backend 指定）；深度 = 接入 depth_images 深度图；光流 + 深度 = 两者同时传入。需要桥接 DLL 支持引导（qg_dlssg_native.dll）。"
+        },
+        "depth_images": {
+          "name": "深度图序列",
+          "tooltip": "可选深度图 IMAGE（guidance 含「深度」时必填）：归一化逆深度，越亮越近；1 帧则所有帧共用，或不少于输入帧数时逐帧取用；尺寸与输入不同会自动缩放。亮=远的深度图请勾选 depth_invert。"
+        },
+        "audio": {
+          "name": "音频",
+          "tooltip": "可选音频：编码为 AAC 混入输出视频。连接 audio 时优先于 video 自带音轨。"
+        },
+        "output_prefix": {
+          "name": "输出文件前缀",
+          "tooltip": "输出文件前缀（相对 ComfyUI 的 output 目录，不含扩展名）。"
+        },
+        "scene_change_threshold": {
+          "name": "场景切换阈值",
+          "tooltip": "相邻帧平均亮度差超过该值视为场景切换：重置 DLSSG 历史、重复前一帧占位，避免跨场景生成错误中间帧。0 始终视为切换，1 永不视为切换。"
+        },
+        "frame_count": {
+          "name": "处理帧数",
+          "tooltip": "0 = 使用全部输入帧；大于 0 时只处理前 N 帧（至少 2 帧）。"
+        },
+        "flow_width": {
+          "name": "光流计算宽度",
+          "tooltip": "OpenCV DIS 光流的最大估计宽度（仅使用 OpenCV DIS 后端时生效）：越大越准也越慢；NVOFA 始终按源分辨率计算。"
+        },
+        "flow_backend": {
+          "name": "光流后端",
+          "tooltip": "光流后端（仅 guidance 含「光流」时生效）：auto = 优先硬件 NVOFA，不可用或运行失败时回退 OpenCV DIS；nvof = 只用 NVIDIA NVOFA（复用驱动自带的 nvofapi64.dll / nvcuda.dll，快且准）；dis = 只用 CPU 光流。"
+        },
+        "flow_perf": {
+          "name": "光流性能档位",
+          "tooltip": "仅 NVOFA 硬件光流生效：balanced（默认，均衡）/ quality（更准、更慢）/ fast（更快）。关闭光流引导或回退 OpenCV DIS 时忽略。"
+        },
+        "temporal_hints": {
+          "name": "光流时域提示",
+          "tooltip": "仅 NVOFA 硬件光流生效：开启时利用上一帧光流作时域提示，连续平滑视频可能更稳；场景切换时自动重建 NVOFA 会话清空历史。默认关闭（逐帧独立、开销更低）；回退 OpenCV DIS 时忽略。"
+        },
+        "depth_invert": {
+          "name": "反转深度",
+          "tooltip": "仅 guidance 含「深度」时生效：关闭 = 深度图越亮越近（默认，Depth Anything 约定）；打开 = 深度图越亮越远，插件自动反相。"
+        },
+        "encoder": {
+          "name": "视频编码器",
+          "tooltip": "H.264 编码器；自动模式优先 NVENC，失败回退 libx264。"
+        },
+        "crf": {
+          "name": "画质系数（CRF/QP）",
+          "tooltip": "质量参数：越小画质越高、文件越大。"
+        },
+        "dlssg_runtime_dir": {
+          "name": "DLSSG 运行库目录",
+          "tooltip": "可选：含 nvngx_dlssg.dll 的目录（必须纯英文路径）。留空依次尝试环境变量 QG_DLSS5_DLSSG_RUNTIME_DIR、ComfyUI models/DLSS5/dlssg（内置与外挂 models 目录）。"
+        }
+      },
+      "outputs": {
+        "0": {
+          "name": "输出视频",
+          "tooltip": "DLSSG 插帧后的视频文件（2x~6x 帧率）。"
+        },
+        "1": {
+          "name": "处理摘要",
+          "tooltip": "处理摘要（输入帧数 → 输出帧数、帧率、场景切换、编码器）。"
+        }
+      },
+      "description": "用 NVIDIA DLSS Frame Generation 在每两帧真实画面之间生成 1~5 帧，输出 2x~6x 帧率视频（N 帧 → N×multi_frame 帧）。multi_frame 选 3x~6x 时启用多帧生成（DLSSG.MultiFrameCount=2~5），需要 RTX 50 系显卡与较新驱动，初始化时会校验DLSSG.MultiFrameCountMax，能力不足将给出中文报错。直接连接 ComfyUI「VIDEO」输入（images 与 video 二选一）时用 ffmpeg 管道流式逐帧解码、插帧、编码，内存峰值与片长无关。源帧率优先取 output_fps（手动值，>0 生效），其次 VIDEO 输入自带帧率，再次取 video_info（VHS_VIDEOINFO）里的源帧率，最后用 fps 参数兜底；最终输出帧率 = 源帧率 × multi_frame。DLSSG 自行估计运动，首帧只建立时序历史；相邻帧亮度突变超过阈值视为场景切换，重置历史并重复前一帧占位。默认不传外部引导（DLSSG 自行估计运动）；也可通过 guidance 选择「光流」（默认优先硬件 NVOFA，不可用时回退 OpenCV DIS）、「深度」（由 depth_images 接入深度图，越亮越近的归一化逆深度）或「光流 + 深度」。需要 NVIDIA 官方 nvngx_dlssg.dll（放 ComfyUI models/DLSS5/dlssg，纯英文路径）与 RTX 40/50 系显卡。无 DLSSG 环境时可改用「QG DLSS5 光流插帧」。"
+    },
+    "QG_DLSS5NativeSR": {
+      "display_name": "QG DLSS5 原生超分（DLSS SR）",
+      "inputs": {
+        "images": {
+          "name": "图像序列",
+          "tooltip": "待超分的 IMAGE 批次 [帧数, 高, 宽, 通道]。"
+        },
+        "scale": {
+          "name": "放大倍率",
+          "tooltip": "放大倍率：2x 或 4x；输出尺寸为输入宽高乘以该倍数。"
+        },
+        "guidance": {
+          "name": "超分引导",
+          "tooltip": "外部引导（需要带引导导出的桥接 DLL）：关闭 = 常量深度 0.5 + 零运动；光流 = 估计当前帧→上一帧的运动矢量（需开启 temporal；默认优先硬件 NVOFA，不可用时回退 OpenCV DIS，可用 flow_backend 指定）；深度 = 接入 depth_images 深度图；光流 + 深度 = 两者同时传入。"
+        },
+        "depth_images": {
+          "name": "深度图序列",
+          "tooltip": "可选深度图 IMAGE（guidance 含「深度」时必填）：归一化逆深度，越亮越近；1 帧则所有帧共用，或不少于输入帧数时逐帧取用；尺寸与输入不同会自动缩放。亮=远的深度图请勾选 depth_invert。"
+        },
+        "temporal": {
+          "name": "启用时序",
+          "tooltip": "关闭（默认）：每帧独立超分，适合互不相关的图片。开启：帧间保留 DLSS 时序历史，适合连续视频帧（也是光流引导的前提）。"
+        },
+        "flow_width": {
+          "name": "光流计算宽度",
+          "tooltip": "OpenCV DIS 光流的最大估计宽度（仅使用 OpenCV DIS 后端时生效）：越大越准也越慢；NVOFA 始终按源分辨率计算。"
+        },
+        "flow_backend": {
+          "name": "光流后端",
+          "tooltip": "光流后端（仅 guidance 含「光流」时生效）：auto = 优先硬件 NVOFA，不可用或运行失败时回退 OpenCV DIS；nvof = 只用 NVIDIA NVOFA（复用驱动自带的 nvofapi64.dll / nvcuda.dll，快且准）；dis = 只用 CPU 光流。"
+        },
+        "flow_perf": {
+          "name": "光流性能档位",
+          "tooltip": "仅 NVOFA 硬件光流生效：balanced（默认，均衡）/ quality（更准、更慢）/ fast（更快）。关闭光流引导或回退 OpenCV DIS 时忽略。"
+        },
+        "temporal_hints": {
+          "name": "光流时域提示",
+          "tooltip": "仅 NVOFA 硬件光流生效：开启时利用上一帧光流作时域提示，连续平滑视频可能更稳；场景切换时自动重建 NVOFA 会话清空历史。默认关闭（逐帧独立、开销更低）；回退 OpenCV DIS 时忽略。"
+        },
+        "depth_invert": {
+          "name": "反转深度",
+          "tooltip": "仅 guidance 含「深度」时生效：关闭 = 深度图越亮越近（默认，Depth Anything 约定）；打开 = 深度图越亮越远，插件自动反相。"
+        },
+        "sr_runtime_dir": {
+          "name": "DLSS SR 运行库目录",
+          "tooltip": "可选：含 nvngx_dlss.dll 的目录（必须纯英文路径）。留空依次尝试环境变量 QG_DLSS5_SR_RUNTIME_DIR、ComfyUI models/DLSS5/runtime（内置与外挂 models 目录）。"
+        }
+      },
+      "outputs": {
+        "0": {
+          "name": "输出图像",
+          "tooltip": "超分后的 IMAGE 批次（3 通道，0..1 浮点）。"
+        },
+        "1": {
+          "name": "处理摘要",
+          "tooltip": "处理摘要（帧数、放大前后尺寸、时序模式、预设、引导）。"
+        }
+      },
+      "description": "用 NVIDIA DLSS Super Resolution 把输入 IMAGE 批次逐帧放大 2 倍或 4 倍（不影响原始张量，输出图像序列）。默认常量深度 + 零运动、每帧独立超分（适合单张/多张图片）；开启 temporal 时帧间保留时序历史（适合连续视频帧）。也可通过 guidance 选择「光流」（默认优先硬件 NVOFA，不可用时回退 OpenCV DIS，需要 temporal）「深度」（由 depth_images 接入归一化逆深度图）或两者同时；已关闭 alpha 上采样，按倍率选择渲染预设（2x→M、4x→L）。需要 NVIDIA RTX 显卡与 ComfyUI models/DLSS5/runtime 里的 nvngx_dlss.dll，以及插件自带的 native/qg_dlss_sr_native.dll。"
+    },
+    "QG_DLSS5VideoSR": {
+      "display_name": "QG DLSS5 视频超分（DLSS SR）",
+      "inputs": {
+        "images": {
+          "name": "图像序列",
+          "tooltip": "按播放顺序排列的 IMAGE 帧序列（与 video 二选一）。"
+        },
+        "video": {
+          "name": "视频",
+          "tooltip": "可选 ComfyUI VIDEO（与 images 二选一）：用 ffmpeg 管道流式逐帧解码，内存峰值与片长无关；自动采用视频源帧率；未连接 audio 时自动混入视频自带音轨。"
+        },
+        "scale": {
+          "name": "放大倍率",
+          "tooltip": "放大倍率：2x 或 4x；输出分辨率为源宽高乘以该倍数。"
+        },
+        "fps": {
+          "name": "兜底帧率",
+          "tooltip": "输出视频帧率（仅 images 输入时生效；连接 video 时自动采用视频源帧率）。"
+        },
+        "frame_count": {
+          "name": "处理帧数",
+          "tooltip": "0 = 使用全部输入帧；大于 0 时只处理前 N 帧。"
+        },
+        "guidance": {
+          "name": "超分引导",
+          "tooltip": "外部引导（需要带引导导出的桥接 DLL）：关闭 = 常量深度 0.5 + 零运动；光流 = 估计当前帧→上一帧的运动矢量（需开启 temporal；默认优先硬件 NVOFA，不可用时回退 OpenCV DIS，可用 flow_backend 指定）；深度 = 接入 depth_images 深度图；光流 + 深度 = 两者同时传入。"
+        },
+        "depth_images": {
+          "name": "深度图序列",
+          "tooltip": "可选深度图 IMAGE（guidance 含「深度」时必填）：归一化逆深度，越亮越近；1 帧则所有帧共用，或不少于输入帧数时逐帧取用；尺寸与输入不同会自动缩放。亮=远的深度图请勾选 depth_invert。"
+        },
+        "audio": {
+          "name": "音频",
+          "tooltip": "可选音频：编码为 AAC 混入输出视频。连接 audio 时优先于 video 自带音轨。"
+        },
+        "output_prefix": {
+          "name": "输出文件前缀",
+          "tooltip": "输出文件前缀（相对 ComfyUI 的 output 目录，不含扩展名）。"
+        },
+        "temporal": {
+          "name": "启用时序",
+          "tooltip": "开启（默认）：帧间保留 DLSS 时序历史，适合连续视频帧（也是光流引导的前提）。关闭：每帧独立超分，适合互不相关的图片帧。"
+        },
+        "flow_width": {
+          "name": "光流计算宽度",
+          "tooltip": "OpenCV DIS 光流的最大估计宽度（仅使用 OpenCV DIS 后端时生效）：越大越准也越慢；NVOFA 始终按源分辨率计算。"
+        },
+        "flow_backend": {
+          "name": "光流后端",
+          "tooltip": "光流后端（仅 guidance 含「光流」时生效）：auto = 优先硬件 NVOFA，不可用或运行失败时回退 OpenCV DIS；nvof = 只用 NVIDIA NVOFA（复用驱动自带的 nvofapi64.dll / nvcuda.dll，快且准）；dis = 只用 CPU 光流。"
+        },
+        "flow_perf": {
+          "name": "光流性能档位",
+          "tooltip": "仅 NVOFA 硬件光流生效：balanced（默认，均衡）/ quality（更准、更慢）/ fast（更快）。关闭光流引导或回退 OpenCV DIS 时忽略。"
+        },
+        "temporal_hints": {
+          "name": "光流时域提示",
+          "tooltip": "仅 NVOFA 硬件光流生效：开启时利用上一帧光流作时域提示，连续平滑视频可能更稳；场景切换时自动重建 NVOFA 会话清空历史。默认关闭（逐帧独立、开销更低）；回退 OpenCV DIS 时忽略。"
+        },
+        "depth_invert": {
+          "name": "反转深度",
+          "tooltip": "仅 guidance 含「深度」时生效：关闭 = 深度图越亮越近（默认，Depth Anything 约定）；打开 = 深度图越亮越远，插件自动反相。"
+        },
+        "encoder": {
+          "name": "视频编码器",
+          "tooltip": "H.264 编码器；自动模式优先 NVENC，失败回退 libx264。"
+        },
+        "crf": {
+          "name": "画质系数（CRF/QP）",
+          "tooltip": "质量参数：越小画质越高、文件越大。"
+        },
+        "sr_runtime_dir": {
+          "name": "DLSS SR 运行库目录",
+          "tooltip": "可选：含 nvngx_dlss.dll 的目录（必须纯英文路径）。留空依次尝试环境变量 QG_DLSS5_SR_RUNTIME_DIR、ComfyUI models/DLSS5/runtime（内置与外挂 models 目录）。"
+        }
+      },
+      "outputs": {
+        "0": {
+          "name": "输出视频",
+          "tooltip": "DLSS SR 超分后的视频文件（分辨率放大 2x/4x，帧率不变）。"
+        },
+        "1": {
+          "name": "处理摘要",
+          "tooltip": "处理摘要（帧数、放大前后尺寸、帧率、时序模式、预设、引导、编码器）。"
+        }
+      },
+      "description": "用 NVIDIA DLSS Super Resolution 对视频逐帧放大 2 倍或 4 倍并编码为 H.264 VIDEO（帧数不变，输出分辨率 = 源分辨率 × 倍率）。images 与 video 二选一：接 ComfyUI「VIDEO」时用 ffmpeg 管道流式逐帧解码、超分、编码，内存峰值与片长无关，自动采用视频源帧率，未连接 audio 时自动混入视频自带音轨；接 IMAGE 帧序列时用 fps 参数指定输出帧率。默认开启 temporal（保留 DLSS 时序历史，适合连续视频帧），关闭则逐帧独立超分。可通过 guidance 选择光流（默认优先硬件 NVOFA，不可用时回退 OpenCV DIS，需开启 temporal）、深度（depth_images 越亮越近）或两者同时；已关闭 alpha 上采样，按倍率选择渲染预设（2x→M、4x→L）。需要 NVIDIA RTX 显卡与 ComfyUI models/DLSS5/runtime 里的 nvngx_dlss.dll，以及插件自带的 native/qg_dlss_sr_native.dll。"
+    }
+  }
+}
